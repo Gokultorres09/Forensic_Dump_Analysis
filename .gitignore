@@ -1,0 +1,29 @@
+# --- NEVER commit real cardholder data / dumps / findings to this repo ---
+# This repo holds the TOOL only. Heap dumps and generated reports contain
+# real CHD/SAD and must stay on local, access-controlled storage.
+*.hprof
+*.dmp
+*.bin
+*.core
+dumps/
+samples/*.hprof
+output/
+evidence/
+findings*.json
+*.pdf
+!docs/**/*.pdf
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# --- OS / editor ---
+.DS_Store
+.vscode/
+.idea/

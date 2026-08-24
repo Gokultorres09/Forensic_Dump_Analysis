@@ -1,0 +1,111 @@
+{
+  "_comment": "High-precision mode: every category below requires a REGEX MATCH WITH A CAPTURED VALUE to produce a finding - a bare keyword/class-name/method-name with no actual data next to it (e.g. 'getCardNumber', 'PinBlockTool') is never enough on its own. Each pattern pairs the field header/message-code directly with an adjacent value, so a match means the value was actually printed in memory next to its label - not just that the word appears somewhere in a class name. 'patterns' is a list of alternative regexes tried in order; the first capturing group in whichever one matches becomes the finding's value. Three serialization styles are covered per ISO 8583 field (DE2=PAN, DE35=Track2, DE45=Track1, DE52=PIN block), because real dumps show all three: XML attributes (<field id=\"52\" value=\"...\"/>), JSON-quoted keys (\"52\":\"...\"), and bare log/dict style (52=...). Any value that looks already masked/redacted (runs of X/x/*, or a masked-PAN shape) is rejected in classifier.py before it becomes a finding - a masked value is evidence a control is working, not an exposure. Category names are deliberately short and plain (no bracketed taxonomy/objective references) - see report_pdf.py for how they're used in the report. Edit this file to add more label spellings or serialization styles without touching Python code.",
+
+  "categories": {
+    "Possible PAN": {
+      "severity": "CRITICAL",
+      "pci_class": "CHD",
+      "patterns": [
+        "(?:\"|')?(?:pan|cardnumber|card_no|cardno|acctno|accountnumber|primaryaccountnumber|cardpan)(?:\"|')?\\s*[:=]\\s*\"?(\\d{12,19})\"?",
+        "\\bPAN\\b\\s*[:=]\\s*(\\d{12,19})",
+        "field\\s+id\\s*=\\s*\"0?2\"\\s+value\\s*=\\s*\"(\\d{12,19})\"",
+        "\"0?2\"\\s*:\\s*\"(\\d{12,19})\"",
+        "(?:^|[{,\\s])0?2\\s*=\\s*(\\d{12,19})\\b",
+        "\\bDE\\s?0?2\\b[^0-9]{0,12}(\\d{12,19})"
+      ],
+      "validate": "luhn",
+      "note": "Digit sequence matched a PAN label or ISO 8583 DE2 and passed the Luhn checksum."
+    },
+    "PIN": {
+      "severity": "CRITICAL",
+      "pci_class": "SAD",
+      "patterns": [
+        "(?:\"|')?(?:clearpin|plainpin|decryptedpin)(?:\"|')?\\s*[:=]\\s*\"?(\\d{4,12})\"?",
+        "\\bPIN\\b\\s*[:=]\\s*(\\d{4,12})\\b"
+      ],
+      "exclude": ["certificatepinner", "okhttp", "pinning", "pin_project", "pinentry", "\\bpinned\\b"],
+      "validate": "none",
+      "note": "Cleartext PIN value found next to a PIN label."
+    },
+    "PIN Block": {
+      "severity": "CRITICAL",
+      "pci_class": "SAD",
+      "patterns": [
+        "(?:\"|')?(?:pinblock|pin[_-]?block|encryptedpinblock)(?:\"|')?\\s*[:=]\\s*\"?([0-9A-Fa-f]{16,32})\"?",
+        "field\\s+id\\s*=\\s*\"52\"\\s+value\\s*=\\s*\"([0-9A-Za-z+/=]{11,44})\"",
+        "\"52\"\\s*:\\s*\"([0-9A-Za-z+/=]{11,44})\"",
+        "(?:^|[{,\\s])52\\s*=\\s*([0-9A-Za-z+/=]{11,44})",
+        "\\bDE\\s?52\\b[^0-9A-Za-z]{0,12}([0-9A-Za-z+/=]{11,44})"
+      ],
+      "exclude": ["certificatepinner", "okhttp"],
+      "validate": "none",
+      "note": "PIN block (DE52) value found in clear log/memory text, in encoded or encrypted form - not a decrypted PIN."
+    },
+    "Track 1 Data": {
+      "severity": "CRITICAL",
+      "pci_class": "SAD",
+      "patterns": [
+        "(%[A-Z]\\d{12,19}\\^[^\\^]{0,26}\\^[\\d=]{4,30}\\??)",
+        "(?:\"|')?(?:track1|track1data|magneticstripe1|magstripe1)(?:\"|')?\\s*[:=]\\s*\"?([^\"',}]{15,90})\"?",
+        "field\\s+id\\s*=\\s*\"45\"\\s+value\\s*=\\s*\"([^\"]{10,90})\"",
+        "\"45\"\\s*:\\s*\"([^\"]{10,90})\"",
+        "(?:^|[{,\\s])45\\s*=\\s*(%?[0-9A-Za-z^]{10,90})",
+        "\\bDE\\s?45\\b[^0-9A-Za-z%]{0,12}(%[0-9A-Za-z^]{10,90})"
+      ],
+      "validate": "none",
+      "note": "Track 1 data (DE45) found in clear text."
+    },
+    "Track 2 Data": {
+      "severity": "CRITICAL",
+      "pci_class": "SAD",
+      "patterns": [
+        "(;\\d{12,19}=\\d{4}[\\d=]{3,30}\\??)",
+        "(?:\"|')?(?:track2|track2data|magneticstripe2?|magstripe2?)(?:\"|')?\\s*[:=]\\s*\"?(\\d{12,19}[=dD][\\d=]{3,30})\"?",
+        "field\\s+id\\s*=\\s*\"35\"\\s+value\\s*=\\s*\"(\\d{12,19}[=dD][\\d=]{3,30}\\??)\"",
+        "\"35\"\\s*:\\s*\"(\\d{12,19}[=dD][\\d=]{3,30}\\??)\"",
+        "(?:^|[{,\\s])35\\s*=\\s*(\\d{12,19}[=dD][\\d=]{3,30}\\??)",
+        "\\bDE\\s?35\\b[^0-9A-Za-z;]{0,12}(\\d{12,19}[=dD][\\d=]{3,30})"
+      ],
+      "validate": "none",
+      "note": "Track 2 data (DE35) found in clear text."
+    },
+    "Expiry Date": {
+      "severity": "MEDIUM",
+      "pci_class": "CHD",
+      "patterns": [
+        "(?:\"|')?(?:expirydate|expdate|expirymmyy|cardexpirydate|expirymonthyear)(?:\"|')?\\s*[:=]\\s*\"?(\\d{4})\"?",
+        "\\bEXP\\b\\s*[:=]\\s*(\\d{4})\\b"
+      ],
+      "validate": "none",
+      "note": "Expiry date value found next to an explicit label."
+    },
+    "CVV / CVC": {
+      "severity": "CRITICAL",
+      "pci_class": "SAD",
+      "patterns": [
+        "(?:\"|')?(?:cvv2?|cvc2?|cardverificationvalue|cardverificationcode)(?:\"|')?\\s*[:=]\\s*\"?(\\d{3,4})\"?"
+      ],
+      "validate": "none",
+      "note": "CVV/CVC value found next to an explicit label."
+    },
+    "Mobile Number": {
+      "severity": "MEDIUM",
+      "pci_class": "CHD",
+      "patterns": [
+        "(?:\"|')?(?:mobilenumber|mobileno|mobile_no|\\bmsisdn\\b|phonenumber|phoneno|contactnumber|customermobile|regmobile)(?:\"|')?\\s*[:=]\\s*\"?(\\+?91[-\\s]?[6-9]\\d{9}|[6-9]\\d{9})\"?"
+      ],
+      "validate": "none",
+      "note": "Labelled mobile number found in clear text (bare 10/12-digit runs with no label are never matched)."
+    },
+    "Redaction Evidence": {
+      "severity": "INFO",
+      "pci_class": "CONTROL",
+      "patterns": [
+        "(\\*\\*\\*Sensitive Data Redacted\\*\\*\\*)",
+        "(masked to prevent unsafe logging of potentially sensitive data)"
+      ],
+      "validate": "none",
+      "note": "Existing redaction/masking control observed - a positive control, not an exposure."
+    }
+  }
+}
